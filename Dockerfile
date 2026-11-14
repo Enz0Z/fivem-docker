@@ -33,10 +33,9 @@ ARG FIVEM_URL
 ARG FIVEM_NUM
 ARG DATA_VER
 
-LABEL org.opencontainers.image.title="FiveM" \
-      org.opencontainers.image.url="https://fivem.net" \
+# Title and description are set per edition by the workflow
+LABEL org.opencontainers.image.url="https://fivem.net" \
       org.opencontainers.image.source="https://github.com/Enz0Z/fivem-docker" \
-      org.opencontainers.image.description="FXServer (FiveM) dedicated server, auto-updated daily to the recommended artifact." \
       org.opencontainers.image.version=${FIVEM_NUM} \
       fivem.download=${FIVEM_URL} \
       fivem.data_version=${DATA_VER}

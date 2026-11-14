@@ -40,36 +40,60 @@ jobs:
           echo "$changed" >> "$GITHUB_OUTPUT"
           if [ -n "$changed" ]; then git push; fi
 
-      # Scheduled runs rebuild only what changed; manual runs and pushes rebuild both editions
+      # Scheduled runs rebuild only what changed; manual runs and pushes rebuild both editions.
+      # Each edition is its own package (fivem-docker/legacy, fivem-docker/enhanced) tagged latest + build number.
       - name: Build and push images
+        id: build
         if: github.event_name != 'schedule' || steps.commit.outputs.legacy == 'true' || steps.commit.outputs.enhanced == 'true'
         env:
           # Without this, the runner's Docker pushes an index with a provenance attestation whose
-          # per-platform manifests are untagged, so the cleanup step below would delete them
+          # per-platform manifests are untagged, so the cleanup steps below would delete them
           BUILDX_NO_DEFAULT_ATTESTATIONS: 1
           ALL: ${{ github.event_name != 'schedule' }}
           LEGACY: ${{ steps.commit.outputs.legacy }}
           ENHANCED: ${{ steps.commit.outputs.enhanced }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           build() {
-            edition=$1; shift
+            edition=$1 title=$2 upstream=$3
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$edition"
             num=$(sed -n 's/^FIVEM_NUM=//p' "$edition.env")
             docker build $(sed 's/^/--build-arg /' "$edition.env") \
-              -t "$image:$edition" -t "$image:$edition-$num" "$@" .
+              --provenance=false --sbom=false \
+              --label "org.opencontainers.image.title=$title" \
+              --label "org.opencontainers.image.description=$title dedicated server (FXServer), auto-updated daily to the $upstream." \
+              -t "$image:latest" -t "$image:$num" .
+            docker push --all-tags "$image"
+            # The cleanup steps delete untagged versions, which would include the children of an index
+            if docker buildx imagetools inspect --raw "$image:latest" | grep -q '"manifests"'; then
+              echo "::error::$image:latest was pushed as an index; refusing to run the cleanup" >&2
+              exit 1
+            fi
+            echo "$edition=true" >> "$GITHUB_OUTPUT"
           }
-          if [ "$ALL" = true ] || [ "$LEGACY" = true ]; then build legacy -t "$image:latest"; fi
-          if [ "$ALL" = true ] || [ "$ENHANCED" = true ]; then build enhanced; fi
-          docker push --all-tags "$image"
+          if [ "$ALL" = true ] || [ "$LEGACY" = true ]; then
+            build legacy "FiveM" "recommended artifact"
+          fi
+          if [ "$ALL" = true ] || [ "$ENHANCED" = true ]; then
+            build enhanced "FiveM for GTAV Enhanced" "current Server Download build"
+          fi
 
       # Rebuilt tags leave their previous image untagged. Safe only while images are single-platform:
       # multi-arch indexes and attestations store their per-platform manifests as untagged versions.
-      - name: Delete untagged images
-        if: github.event_name != 'schedule' || steps.commit.outputs.legacy == 'true' || steps.commit.outputs.enhanced == 'true'
+      - name: Delete untagged legacy images
+        if: steps.build.outputs.legacy == 'true'
         uses: actions/delete-package-versions@v5
         with:
-          package-name: ${{ github.event.repository.name }}
+          package-name: fivem-docker/legacy
+          package-type: container
+          delete-only-untagged-versions: "true"
+          min-versions-to-keep: 0
+
+      - name: Delete untagged enhanced images
+        if: steps.build.outputs.enhanced == 'true'
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: fivem-docker/enhanced
           package-type: container
           delete-only-untagged-versions: "true"
           min-versions-to-keep: 0
