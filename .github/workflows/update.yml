@@ -44,6 +44,9 @@ jobs:
       - name: Build and push images
         if: github.event_name != 'schedule' || steps.commit.outputs.legacy == 'true' || steps.commit.outputs.enhanced == 'true'
         env:
+          # Without this, the runner's Docker pushes an index with a provenance attestation whose
+          # per-platform manifests are untagged, so the cleanup step below would delete them
+          BUILDX_NO_DEFAULT_ATTESTATIONS: 1
           ALL: ${{ github.event_name != 'schedule' }}
           LEGACY: ${{ steps.commit.outputs.legacy }}
           ENHANCED: ${{ steps.commit.outputs.enhanced }}
