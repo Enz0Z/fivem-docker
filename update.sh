@@ -14,9 +14,10 @@ fetch() {
 if [ -n "${GH_TOKEN:-}" ]; then set -- -H "Authorization: Bearer $GH_TOKEN"; else set --; fi
 
 # ponytail: grep instead of jq so it runs anywhere (CI runner, Git Bash, busybox)
-legacy=$(fetch https://changelogs-live.fivem.net/api/changelog/versions/linux/server \
-    | grep -o '"recommended_download":"[^"]*"' | grep -o 'https://[^"]*')
-legacy_num=$(echo "$legacy" | grep -o '/[0-9]*-[0-9a-f]*/fx' | cut -d- -f1 | tr -d /)
+# The download URL no longer embeds the build number (cfx-downloads/prod/<uuid>/fx.tar.xz), so read it from "recommended"
+legacy_json=$(fetch https://changelogs-live.fivem.net/api/changelog/versions/linux/server)
+legacy=$(echo "$legacy_json" | grep -o '"recommended_download":"[^"]*"' | grep -o 'https://[^"]*')
+legacy_num=$(echo "$legacy_json" | grep -o '"recommended":"[0-9]*"' | grep -o '[0-9][0-9]*')
 
 # Enhanced has no public JSON feed; the docs download page embeds the current build in its Next.js data
 enhanced=$(fetch https://docs.fivem.net/docs/server-download/ \
