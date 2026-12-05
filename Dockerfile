@@ -2,7 +2,7 @@
 #   docker build $(sed 's/^/--build-arg /' legacy.env) .
 ARG FIVEM_NUM
 ARG FIVEM_URL
-ARG DATA_VER=c6afa3909c763e3327ed76825e78453286c99f05
+ARG DATA_VER=bb4991a608977650e59c647961dcf39d7ea98599
 
 FROM alpine:3.23 AS builder
 
